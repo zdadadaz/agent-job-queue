@@ -1,0 +1,2 @@
+# Core dependencies
+# No external dependencies required - uses Python stdlib only

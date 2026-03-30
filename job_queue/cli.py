@@ -6,6 +6,7 @@ from datetime import datetime
 
 from .models import Job
 from . import db
+from .dispatcher import Dispatcher
 
 
 def cmd_add(args):
@@ -111,6 +112,28 @@ def cmd_complete(args):
     print(f"Job {args.job_id} marked as done.")
 
 
+def cmd_dispatch(args):
+    """Dispatch queued jobs to agents."""
+    disp = Dispatcher(dry_run=args.dry_run)
+    if args.check_timeouts:
+        timed_out = disp.check_timeouts()
+        print(f"Checked timeouts: {timed_out} jobs marked failed")
+    count = disp.dispatch()
+    print(f"Dispatched {count} job(s).")
+
+
+def cmd_report_done(args):
+    """Report job completion (agent callback)."""
+    from .collector import complete_job
+    success = complete_job(args.job_id, args.result or "", args.error or None)
+    if success:
+        if args.error:
+            print(f"Job {args.job_id} marked as failed: {args.error}")
+        else:
+            print(f"Job {args.job_id} marked as done: {args.result}")
+    sys.exit(0 if success else 1)
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog="job_queue")
     sub = parser.add_subparsers(dest="command")
@@ -155,6 +178,19 @@ def build_parser():
     p_complete.add_argument("job_id", help="Job ID")
     p_complete.add_argument("--result", help="Result message")
     p_complete.set_defaults(func=cmd_complete)
+
+    # dispatch
+    p_dispatch = sub.add_parser("dispatch", help="Dispatch queued jobs to agents")
+    p_dispatch.add_argument("--dry-run", action="store_true", help="Simulate without sending")
+    p_dispatch.add_argument("--check-timeouts", action="store_true", help="Check timed-out jobs")
+    p_dispatch.set_defaults(func=cmd_dispatch)
+
+    # report_done
+    p_rd = sub.add_parser("report_done", help="Agent reports job completion")
+    p_rd.add_argument("--job-id", required=True, help="Job ID")
+    p_rd.add_argument("--result", help="Success result message")
+    p_rd.add_argument("--error", help="Failure error message")
+    p_rd.set_defaults(func=cmd_report_done)
 
     return parser
 
